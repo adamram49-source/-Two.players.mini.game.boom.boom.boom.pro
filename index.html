@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bomb Game Royale 2026</title>
+    <style>
+        :root {
+            --primary: #00e5ff;
+            --secondary: #ff0055;
+            --bg: #0f0f13;
+            --panel: #1e1e26;
+            --text: #ffffff;
+            --gold: #ffd700;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        /* Responsive Container */
+        .container {
+            width: 100%;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            box-sizing: border-box;
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Corner Buttons & Stats */
+        .top-right { position: fixed; top: 15px; right: 15px; z-index: 1000; display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,0.5); padding: 5px 15px; border-radius: 20px; }
+        .top-left { position: fixed; top: 15px; left: 15px; z-index: 1000; }
+        .bottom-right { position: fixed; bottom: 15px; right: 15px; z-index: 1000; }
+
+        .diamond-count { color: var(--gold); font-weight: bold; font-size: 1.2rem; }
+        .btn-corner { padding: 8px 15px; border-radius: 8px; border: none; cursor: pointer; font-weight: bold; font-size: 14px; }
+        .btn-logout { background: #444; color: white; }
+        .btn-home { background: var(--primary); color: #000; }
+
+        /* Panels */
+        .card {
+            background: var(--panel);
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            width: 100%;
+            max-width: 500px;
+            text-align: center;
+            margin-top: 50px;
+        }
+
+        /* Auth/Login */
+        input { width: 80%; padding: 12px; margin: 10px 0; border-radius: 8px; border: 1px solid #444; background: #2a2a35; color: white; font-size: 16px; }
+        button { padding: 12px 25px; margin: 10px; border-radius: 8px; border: none; cursor: pointer; font-weight: bold; font-size: 16px; transition: 0.2s; }
+        .btn-main { background: var(--secondary); color: white; width: 85%; }
+        .btn-main:hover { transform: scale(1.02); opacity: 0.9; }
+
+        /* Game Grid - Adjusted for PC */
+        .grid-wrapper { overflow: auto; padding: 20px; display: flex; justify-content: center; width: 100%; }
+        .grid { display: grid; gap: 10px; padding: 15px; background: #252530; border-radius: 10px; position: relative; margin: 0 auto; }
+        
+        .circle { 
+            width: 60px; height: 60px; border-radius: 50%; background: #3a3a4a;
+            display: flex; align-items: center; justify-content: center; font-size: 24px;
+            cursor: pointer; transition: 0.2s; border: 2px solid transparent;
+        }
+        @media (min-width: 768px) { .circle { width: 75px; height: 75px; font-size: 32px; } }
+
+        .circle.selected { border-color: var(--secondary); box-shadow: 0 0 15px var(--secondary); }
+        .circle.hit { background: #ff3333 !important; animation: shake 0.4s; }
+        .circle.safe { background: #33ff33 !important; }
+
+        /* Shop Styles */
+        .shop-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 15px; margin-top: 20px; }
+        .shop-item { background: #2a2a35; padding: 15px; border-radius: 10px; cursor: pointer; border: 2px solid transparent; }
+        .shop-item.owned { border-color: var(--primary); }
+        .shop-item.active { background: var(--primary); color: black; }
+
+        /* Hidden Class */
+        .hidden { display: none !important; }
+
+        /* Animations */
+        @keyframes shake { 0%, 100% {transform: translateX(0);} 25% {transform: translateX(-5px);} 75% {transform: translateX(5px);} }
+    </style>
+</head>
+<body>
+
+    <div id="statsUI" class="hidden">
+        <div class="top-right">
+            <span id="userNameDisplay" style="font-size: 14px; opacity: 0.8;"></span>
+            <span class="diamond-count">💎 <span id="userDiamonds">0</span></span>
+        </div>
+        <div class="top-left">
+            <button class="btn-corner btn-logout" onclick="gameApp.logout()">התנתק</button>
+        </div>
+        <div class="bottom-right" id="homeBtnContainer">
+            <button class="btn-corner btn-home" onclick="gameApp.goHome()">🏠 מסך הבית</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <div id="authScreen" class="card">
+            <h1 id="authTitle">הירשם למשחק</h1>
+            <input type="text" id="authUser" placeholder="שם משתמש">
+            <input type="password" id="authPass" placeholder="סיסמה">
+            <div style="margin: 10px;">
+                <input type="checkbox" id="rememberMe" style="width: auto;"> <label for="rememberMe">זכור אותי</label>
+            </div>
+            <button class="btn-main" id="authBtn" onclick="gameApp.handleAuth()">הירשם עכשיו</button>
+            <p id="authToggle" onclick="gameApp.toggleAuthMode()" style="cursor:pointer; text-decoration: underline;">כבר יש לך חשבון? התחבר</p>
+        </div>
+
+        <div id="homeScreen" class="card hidden">
+            <h2>ברוך הבא, <span id="welcomeName"></span>!</h2>
+            <button class="btn-main" onclick="gameApp.showGameSetup()">🎮 פתח משחק חדש</button>
+            <input type="text" id="joinCodeInput" placeholder="הכנס קוד משחק">
+            <button class="btn-main" style="background:var(--primary); color:black;" onclick="gameApp.joinGame()">הצטרף למשחק</button>
+            <button class="btn-main" style="background:#666;" onclick="gameApp.showShop()">🛒 חנות צורות</button>
+        </div>
+
+        <div id="setupScreen" class="card hidden">
+            <h2>הגדרות משחק</h2>
+            <label>מצב משחק:</label>
+            <select id="gameModeSelect" onchange="gameApp.updateSetupInfo()">
+                <option value="classic">רגיל (סבב אחד)</option>
+                <option value="duel">דו-קרב (הטוב מ-3)</option>
+                <option value="chaos">כאוס (לוח ענק, המון פצצות)</option>
+                <option value="sudden">מוות פתאומי (לב 1 בלבד)</option>
+                <option value="sniper">צלף (לוח קטן, פצצה אחת)</option>
+            </select>
+            <div id="setupDetails" style="margin: 15px 0; font-size: 14px; color: #aaa;"></div>
+            <button class="btn-main" onclick="gameApp.createGame()">צור קוד והתחל</button>
+        </div>
+
+        <div id="shopScreen" class="card hidden">
+            <h2>🛒 חנות הצורות</h2>
+            <p>בחר צורה לעיגולים שלך (יהלומים נשמרים לתמיד)</p>
+            <div class="shop-grid" id="shopGrid"></div>
+            <button class="btn-main" onclick="gameApp.goHome()">חזור</button>
+        </div>
+
+        <div id="placementScreen" class="hidden" style="text-align:center;">
+            <h2 id="placementInfo"></h2>
+            <div class="grid-wrapper">
+                <div class="grid" id="placementGrid"></div>
+            </div>
+            <button class="btn-main" id="confirmPlacementBtn" onclick="gameApp.confirmPlacement()">אישור בחירה</button>
+            <p id="placementWait" class="hidden">מחכה לשחקן השני...</p>
+        </div>
+
+        <div id="battleScreen" class="hidden" style="text-align:center; width: 100%;">
+            <div id="battleStats" style="display:flex; justify-content:center; gap:20px; font-size:20px; margin-bottom:10px;"></div>
+            <h2 id="turnDisplay"></h2>
+            <div class="grid-wrapper">
+                <div class="grid" id="battleGrid"></div>
+            </div>
+            <div id="battleAlert" style="font-size:30px; font-weight:bold; height:40px; margin-top:10px;"></div>
+        </div>
+
+        <div id="winScreen" class="card hidden">
+            <h1 id="winTitle"></h1>
+            <p id="winSubText"></p>
+            <div id="winActions"></div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getDatabase, ref, set, update, onValue, get, remove, onDisconnect } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+        // ==========================================
+        // !!! למחוק את הכל ולהדביק פה את ה-CONFIG !!!
+    // Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyACpdFxA_VntQlY-vBRuzUumrEUrIUiwAo",
+  authDomain: "players-mini-game-boom-pro.firebaseapp.com",
+  projectId: "players-mini-game-boom-pro",
+  storageBucket: "players-mini-game-boom-pro.firebasestorage.app",
+  messagingSenderId: "927485024452",
+  appId: "1:927485024452:web:3c02acda28acdb29329191",
+  measurementId: "G-ZSWEXJ0MEL"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
+        // ==========================================
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getDatabase(app);
+
+        // Game Configuration & Items
+        const SHAPES = [
+            { id: 'default', icon: '', price: 0 },
+            { id: 'skull', icon: '💀', price: 50 },
+            { id: 'ghost', icon: '👻', price: 100 },
+            { id: 'alien', icon: '👽', price: 150 },
+            { id: 'robot', icon: '🤖', price: 200 },
+            { id: 'star', icon: '⭐', price: 250 },
+            { id: 'fire', icon: '🔥', price: 300 },
+            { id: 'crown', icon: '👑', price: 500 },
+            { id: 'ninja', icon: '🥷', price: 750 },
+            { id: 'diamond', icon: '💎', price: 1000 }
+        ];
+
+        const MODES = {
+            classic: { label: "רגיל", rows: 6, cols: 3, bombs: 3, hearts: 3, multi: false },
+            duel:    { label: "דו-קרב", rows: 6, cols: 3, bombs: 3, hearts: 3, multi: true, rounds: 3 },
+            chaos:   { label: "כאוס", rows: 8, cols: 5, bombs: 10, hearts: 5, multi: false },
+            sudden:  { label: "מוות פתאומי", rows: 5, cols: 4, bombs: 5, hearts: 1, multi: false },
+            sniper:  { label: "צלף", rows: 4, cols: 4, bombs: 1, hearts: 1, multi: false }
+        };
+
+        class BombGame {
+            constructor() {
+                this.user = null;
+                this.userData = null;
+                this.isLoginMode = false;
+                this.currentGameId = null;
+                this.myPlayerId = null; // p1 or p2
+                this.init();
+            }
+
+            init() {
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        this.user = user;
+                        await this.loadUserData();
+                        this.checkActiveGame();
+                        this.showScreen('homeScreen');
+                        document.getElementById('statsUI').classList.remove('hidden');
+                    } else {
+                        this.showScreen('authScreen');
+                        document.getElementById('statsUI').classList.add('hidden');
+                    }
+                });
+            }
+
+            // --- Auth Logic ---
+            toggleAuthMode() {
+                this.isLoginMode = !this.isLoginMode;
+                document.getElementById('authTitle').innerText = this.isLoginMode ? "התחברות" : "הירשם למשחק";
+                document.getElementById('authBtn').innerText = this.isLoginMode ? "התחבר" : "הירשם עכשיו";
+                document.getElementById('authToggle').innerText = this.isLoginMode ? "אין לך חשבון? הירשם" : "כבר יש לך חשבון? התחבר";
+            }
+
+            async handleAuth() {
+                const user = document.getElementById('authUser').value.trim();
+                const pass = document.getElementById('authPass').value;
+                const remember = document.getElementById('rememberMe').checked;
+
+                if (user.length < 3 || pass.length < 6) return alert("פרטים קצרים מדי");
+
+                try {
+                    await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+                    const email = `${user}@bombgame.com`;
+                    
+                    if (this.isLoginMode) {
+                        await signInWithEmailAndPassword(auth, email, pass);
+                    } else {
+                        const res = await createUserWithEmailAndPassword(auth, email, pass);
+                        await set(ref(db, `users/${res.user.uid}`), {
+                            username: user,
+                            diamonds: 0,
+                            ownedShapes: ['default'],
+                            activeShape: 'default'
+                        });
+                    }
+                } catch (e) { alert("אחד הפרטים שגויים או שהמשתמש כבר קיים"); }
+            }
+
+            async logout() {
+                if(this.currentGameId) await this.exitGame();
+                signOut(auth);
+                location.reload();
+            }
+
+            // --- Data Loading ---
+            async loadUserData() {
+                onValue(ref(db, `users/${this.user.uid}`), (snap) => {
+                    this.userData = snap.val();
+                    document.getElementById('userDiamonds').innerText = this.userData.diamonds;
+                    document.getElementById('welcomeName').innerText = this.userData.username;
+                    document.getElementById('userNameDisplay').innerText = this.userData.username;
+                });
+            }
+
+            // --- Shop Logic ---
+            showShop() {
+                this.showScreen('shopScreen');
+                const grid = document.getElementById('shopGrid');
+                grid.innerHTML = '';
+                SHAPES.forEach(shape => {
+                    const isOwned = this.userData.ownedShapes.includes(shape.id);
+                    const isActive = this.userData.activeShape === shape.id;
+                    const div = document.createElement('div');
+                    div.className = `shop-item ${isOwned ? 'owned' : ''} ${isActive ? 'active' : ''}`;
+                    div.innerHTML = `
+                        <div style="font-size:30px">${shape.icon || '⭕'}</div>
+                        <div>${isOwned ? (isActive ? 'פעיל' : 'בחר') : '💎' + shape.price}</div>
+                    `;
+                    div.onclick = () => this.handleShopAction(shape);
+                    grid.appendChild(div);
+                });
+            }
+
+            async handleShopAction(shape) {
+                const isOwned = this.userData.ownedShapes.includes(shape.id);
+                if (isOwned) {
+                    await update(ref(db, `users/${this.user.uid}`), { activeShape: shape.id });
+                } else {
+                    if (this.userData.diamonds >= shape.price) {
+                        const newOwned = [...this.userData.ownedShapes, shape.id];
+                        await update(ref(db, `users/${this.user.uid}`), {
+                            diamonds: this.userData.diamonds - shape.price,
+                            ownedShapes: newOwned,
+                            activeShape: shape.id
+                        });
+                    } else {
+                        alert("אין לך מספיק יהלומים!");
+                    }
+                }
+                this.showShop();
+            }
+
+            // --- Game Flow ---
+            showGameSetup() { this.showScreen('setupScreen'); this.updateSetupInfo(); }
+            
+            updateSetupInfo() {
+                const mode = MODES[document.getElementById('gameModeSelect').value];
+                document.getElementById('setupDetails').innerText = `לוח: ${mode.rows}x${mode.cols} | פצצות: ${mode.bombs} | חיים: ${mode.hearts}`;
+            }
+
+            async createGame() {
+                const modeKey = document.getElementById('gameModeSelect').value;
+                const mode = MODES[modeKey];
+                const code = Math.random().toString(36).substring(2, 7).toUpperCase();
+                this.currentGameId = code;
+                this.myPlayerId = 'p1';
+
+                const gameData = {
+                    mode: modeKey,
+                    config: mode,
+                    phase: 'waiting',
+                    players: { p1: { uid: this.user.uid, name: this.userData.username, shape: this.userData.activeShape } },
+                    turn: 'p1',
+                    createdAt: Date.now()
+                };
+
+                await set(ref(db, `games/${code}`), gameData);
+                this.listenToGame(code);
+            }
+
+            async joinGame() {
+                const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
+                const snap = await get(ref(db, `games/${code}`));
+                if (!snap.exists()) return alert("משחק לא נמצא");
+                
+                this.currentGameId = code;
+                this.myPlayerId = 'p2';
+                await update(ref(db, `games/${code}/players/p2`), {
+                    uid: this.user.uid,
+                    name: this.userData.username,
+                    shape: this.userData.activeShape
+                });
+                await update(ref(db, `games/${code}`), { phase: 'placement' });
+                this.listenToGame(code);
+            }
+
+            listenToGame(code) {
+                localStorage.setItem('activeGameCode', code);
+                const gameRef = ref(db, `games/${code}`);
+                
+                onValue(gameRef, (snap) => {
+                    const data = snap.val();
+                    if (!data) { this.goHome(); return; }
+                    this.gameState = data;
+                    this.renderByPhase();
+                });
+
+                // Cleanup if disconnected
+                onDisconnect(ref(db, `games/${code}/players/${this.myPlayerId}`)).remove();
+            }
+
+            renderByPhase() {
+                const data = this.gameState;
+                if (data.phase === 'waiting') {
+                    document.getElementById('homeScreen').innerHTML = `<h2>קוד משחק: ${this.currentGameId}</h2><p>מחכה לחבר...</p>`;
+                } else if (data.phase === 'placement') {
+                    this.renderPlacement();
+                } else if (data.phase === 'battle') {
+                    this.renderBattle();
+                } else if (data.phase === 'win') {
+                    this.renderWin();
+                }
+            }
+
+            // --- Placement Phase ---
+            renderPlacement() {
+                this.showScreen('placementScreen');
+                const config = this.gameState.config;
+                const grid = document.getElementById('placementGrid');
+                grid.style.gridTemplateColumns = `repeat(${config.cols}, 1fr)`;
+                grid.innerHTML = '';
+
+                const totalCells = config.rows * config.cols;
+                const isP1 = this.myPlayerId === 'p1';
+                const myBombs = this.gameState.players[this.myPlayerId].bombs || [];
+                const isReady = this.gameState.players[this.myPlayerId].ready;
+
+                if(isReady) {
+                    document.getElementById('placementGrid').classList.add('hidden');
+                    document.getElementById('confirmPlacementBtn').classList.add('hidden');
+                    document.getElementById('placementWait').classList.remove('hidden');
+                    return;
+                }
+
+                document.getElementById('placementInfo').innerText = `${this.userData.username}, החבא ${config.bombs} פצצות`;
+
+                for (let i = 0; i < totalCells; i++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'circle';
+                    const isTop = i < totalCells / 2;
+                    const isMySide = (isP1 && !isTop) || (!isP1 && isTop);
+
+                    if (isMySide) {
+                        if (myBombs.includes(i)) {
+                            cell.innerText = '💣';
+                            cell.classList.add('selected');
+                        }
+                        cell.onclick = () => {
+                            let bombs = this.gameState.players[this.myPlayerId].bombs || [];
+                            if (bombs.includes(i)) bombs = bombs.filter(b => b !== i);
+                            else if (bombs.length < config.bombs) bombs.push(i);
+                            update(ref(db, `games/${this.currentGameId}/players/${this.myPlayerId}`), { bombs });
+                        };
+                    } else {
+                        cell.style.opacity = '0.1';
+                    }
+                    grid.appendChild(cell);
+                }
+            }
+
+            async confirmPlacement() {
+                const bombs = this.gameState.players[this.myPlayerId].bombs || [];
+                if (bombs.length < this.gameState.config.bombs) return alert("שים את כל הפצצות!");
+                
+                await update(ref(db, `games/${this.currentGameId}/players/${this.myPlayerId}`), { ready: true });
+                
+                const otherId = this.myPlayerId === 'p1' ? 'p2' : 'p1';
+                if (this.gameState.players[otherId]?.ready) {
+                    await update(ref(db, `games/${this.currentGameId}`), { 
+                        phase: 'battle',
+                        hearts: { p1: this.gameState.config.hearts, p2: this.gameState.config.hearts }
+                    });
+                }
+            }
+
+            // --- Battle Phase ---
+            renderBattle() {
+                this.showScreen('battleScreen');
+                const { config, players, turn, hearts, moves } = this.gameState;
+                const otherId = this.myPlayerId === 'p1' ? 'p2' : 'p1';
+                
+                // Stats
+                document.getElementById('battleStats').innerHTML = `
+                    <div style="color:var(--primary)">${players.p1.name}: ${hearts.p1} ❤️</div>
+                    <div style="color:var(--secondary)">${players.p2.name}: ${hearts.p2} ❤️</div>
+                `;
+
+                document.getElementById('turnDisplay').innerText = turn === this.myPlayerId ? "תורך לתקוף!" : `התור של ${players[turn].name}`;
+                
+                const grid = document.getElementById('battleGrid');
+                grid.style.gridTemplateColumns = `repeat(${config.cols}, 1fr)`;
+                grid.innerHTML = '';
+
+                const totalCells = config.rows * config.cols;
+                for (let i = 0; i < totalCells; i++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'circle';
+                    const isTop = i < totalCells / 2;
+                    const isEnemySide = (this.myPlayerId === 'p1' && isTop) || (this.myPlayerId === 'p2' && !isTop);
+                    
+                    // Show my shape on my side
+                    if (!isEnemySide) {
+                        const myShapeId = players[this.myPlayerId].shape;
+                        const shapeObj = SHAPES.find(s => s.id === myShapeId);
+                        cell.innerText = shapeObj.icon || '⭕';
+                        // Show if I have a bomb there
+                        if (players[this.myPlayerId].bombs.includes(i)) cell.style.boxShadow = "inset 0 0 10px red";
+                    }
+
+                    // Show moves
+                    if (moves && moves[i]) {
+                        cell.innerText = moves[i] === 'hit' ? '💥' : '✔️';
+                        cell.classList.add(moves[i]);
+                    } else if (turn === this.myPlayerId && isEnemySide) {
+                        cell.onclick = () => this.attack(i);
+                    }
+
+                    grid.appendChild(cell);
+                }
+            }
+
+            async attack(index) {
+                if (this.gameState.turn !== this.myPlayerId) return;
+                const otherId = this.myPlayerId === 'p1' ? 'p2' : 'p1';
+                const isHit = this.gameState.players[otherId].bombs.includes(index);
+                
+                const alertEl = document.getElementById('battleAlert');
+                alertEl.innerText = isHit ? "BOOM!!!" : "SAVE!!!";
+                alertEl.style.color = isHit ? "red" : "green";
+
+                let updates = {};
+                updates[`moves/${index}`] = isHit ? 'hit' : 'safe';
+                updates[`turn`] = otherId;
+
+                if (isHit) {
+                    const newHearts = this.gameState.hearts[otherId] - 1;
+                    updates[`hearts/${otherId}`] = newHearts;
+                    if (newHearts <= 0) {
+                        this.endRound(this.myPlayerId);
+                        return;
+                    }
+                }
+                await update(ref(db, `games/${this.currentGameId}`), updates);
+            }
+
+            // --- Round/Game End ---
+            async endRound(winnerId) {
+                const mode = this.gameState.config;
+                if (mode.multi) {
+                    let wins = this.gameState.wins || { p1: 0, p2: 0 };
+                    wins[winnerId]++;
+                    
+                    if (wins[winnerId] >= 2) { // Best of 3
+                        this.finalWin(winnerId);
+                    } else {
+                        await update(ref(db, `games/${this.currentGameId}`), {
+                            phase: 'win',
+                            roundWinner: winnerId,
+                            wins: wins
+                        });
+                    }
+                } else {
+                    this.finalWin(winnerId);
+                }
+            }
+
+            async finalWin(winnerId) {
+                const isMe = winnerId === this.myPlayerId;
+                if (isMe) {
+                    await update(ref(db, `users/${this.user.uid}`), {
+                        diamonds: this.userData.diamonds + 100
+                    });
+                }
+                await update(ref(db, `games/${this.currentGameId}`), {
+                    phase: 'win',
+                    winner: winnerId,
+                    isFinal: true
+                });
+            }
+
+            renderWin() {
+                this.showScreen('winScreen');
+                const data = this.gameState;
+                const winnerName = data.players[data.winner || data.roundWinner].name;
+                
+                if (data.isFinal) {
+                    document.getElementById('winTitle').innerText = `${winnerName} המנצח הסופי!!!`;
+                    document.getElementById('winSubText').innerText = winnerName === this.userData.username ? "קיבלת 100 יהלומים! 💎" : "אולי פעם הבאה...";
+                    document.getElementById('winActions').innerHTML = `<button class="btn-main" onclick="gameApp.exitGame()">חזרה הביתה</button>`;
+                } else {
+                    document.getElementById('winTitle').innerText = `המנצח של הסבב הזה הוא ${winnerName}`;
+                    document.getElementById('winActions').innerHTML = `
+                        <button class="btn-main" id="continueBtn" onclick="gameApp.readyNextRound()">המשך לשלב הבא</button>
+                        <p id="roundWait" class="hidden">מחכה לשחקן השני...</p>
+                    `;
+                }
+            }
+
+            async readyNextRound() {
+                document.getElementById('continueBtn').classList.add('hidden');
+                document.getElementById('roundWait').classList.remove('hidden');
+                
+                await update(ref(db, `games/${this.currentGameId}/players/${this.myPlayerId}`), { readyNext: true });
+                const otherId = this.myPlayerId === 'p1' ? 'p2' : 'p1';
+                
+                if (this.gameState.players[otherId]?.readyNext) {
+                    await update(ref(db, `games/${this.currentGameId}`), {
+                        phase: 'placement',
+                        moves: null,
+                        'players/p1/ready': false, 'players/p1/readyNext': false, 'players/p1/bombs': [],
+                        'players/p2/ready': false, 'players/p2/readyNext': false, 'players/p2/bombs': []
+                    });
+                }
+            }
+
+            // --- Utilities ---
+            showScreen(id) {
+                ['authScreen', 'homeScreen', 'setupScreen', 'shopScreen', 'placementScreen', 'battleScreen', 'winScreen'].forEach(s => {
+                    document.getElementById(s).classList.add('hidden');
+                });
+                document.getElementById(id).classList.remove('hidden');
+                
+                // Toggle Home button visibility
+                const homeBtn = document.getElementById('homeBtnContainer');
+                if (id === 'homeScreen' || id === 'authScreen' || id === 'winScreen') homeBtn.classList.add('hidden');
+                else homeBtn.classList.remove('hidden');
+            }
+
+            async exitGame() {
+                const code = this.currentGameId;
+                localStorage.removeItem('activeGameCode');
+                this.currentGameId = null;
+                this.goHome();
+                // Check if both left to delete
+                const snap = await get(ref(db, `games/${code}/players`));
+                if (!snap.exists() || Object.keys(snap.val()).length <= 1) {
+                    await remove(ref(db, `games/${code}`));
+                }
+            }
+
+            goHome() { this.showScreen('homeScreen'); }
+
+            async checkActiveGame() {
+                const savedCode = localStorage.getItem('activeGameCode');
+                if (savedCode) {
+                    const snap = await get(ref(db, `games/${savedCode}`));
+                    if (snap.exists()) {
+                        const data = snap.val();
+                        this.currentGameId = savedCode;
+                        this.myPlayerId = data.players.p1.uid === this.user.uid ? 'p1' : 'p2';
+                        this.listenToGame(savedCode);
+                    }
+                }
+            }
+        }
+
+        window.gameApp = new BombGame();
+    </script>
+</body>
+</html>
